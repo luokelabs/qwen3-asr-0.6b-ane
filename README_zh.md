@@ -1,0 +1,62 @@
+# 在苹果神经引擎上运行 Qwen3-ASR-0.6B
+
+这里是制作脚本：把 **Qwen3-ASR-0.6B** 做成 643 MB 的 Core AI 模型，编码器和解码器都跑在 Mac 或 iPhone 的**神经引擎（ANE）**上。另附一个
+Python 小程序，可以直接试用。
+
+[English](README.md) · 模型：[Hugging Face](https://huggingface.co/luokelabs/Qwen3-ASR-0.6B-CoreAI-ANE) ·
+1.7B 版：[qwen3-asr-ane](https://github.com/luokelabs/qwen3-asr-ane) · 详细数据和没走通的路：[docs/results.md](docs/results.md)
+
+> 螺壳实验室的研究发布，不承诺支持和更新。
+
+| | INT8 参考版（1.1 GB） | **本模型（643 MB）** |
+|---|---:|---:|
+| 中文 1500 条 | 92.60% | **92.51%** |
+| 中文和中英混说 300 条 | 94.91% | **94.63%** |
+| 7 种外语 525 条 | 92.76% | **92.19%** |
+
+iPhone 17 Pro Max：App 内存峰值 609 MiB，不用 GPU；首次加载约 60 秒，之后 0.06 秒。
+
+## 试用
+
+需要 Apple 芯片的 Mac、macOS 27、Xcode 27 命令行工具、Python 3.13。
+
+```bash
+scripts/setup.sh          # Python 环境和 ANEMLL Forge
+scripts/download.sh       # 下载模型，645 MB
+.venv/bin/python transcribe.py models/Qwen3-ASR-0.6B-CoreAI-ANE 录音.m4a --language auto
+```
+
+## 重新制作
+
+```bash
+scripts/setup.sh --bench && scripts/download.sh --src     # 另外下载考题、评分程序和 8 位源模型
+data/fetch.sh                                             # 校准用的录音，几 GB
+scripts/build.sh                                          # 生成 models/Qwen3-ASR-0.6B-CoreAI-ANE-build
+.venv/bin/python eval/accuracy.py models/Qwen3-ASR-0.6B-CoreAI-ANE-build bench check foreign
+```
+
+| 步骤 | 脚本 | 做什么 |
+|---|---|---|
+| 1 | `data/` | 准备 Common Voice、ASCEND、FLEURS 录音；校准集、开发集和考题没有重复的句子 |
+| 2 | `quant/encoder_gptq.py`、`export/encoder.py` | 编码器逐层 GPTQ：前 6 层 4 位，后 12 层 6 位，输出投影 8 位 |
+| 3 | `quant/embed.py` | 词嵌入保留源模型的 8 位形式，展开后和 fp16 表逐位相同 |
+| 4 | `quant/encoder_gptq.py k8`、`export/decoder.py` | 做一个 8 位参考模型，用它的转写给中文校准录音当答案 |
+| 5 | `quant/decoder_calib.py`、`quant/decoder_gptq.py` | 用 646 条真实提示统计，其中三分之一带词典和自动语言；再做 4 位和 6 位 GPTQ |
+| 6 | `export/decoder.py` | 导出 4 块（每块 7 层）加输出层；`k_proj` 8 位，`down_proj` 6 位，其余 4 位 |
+
+**验证到什么程度。** 用当初的中间文件，这些脚本能重现发布的权重：从录音重新量化编码器，113 个矩阵逐位相同；词嵌入完全相同；解码器
+重新导出了第 0、3 块和输出层，只有末尾几 KB 不同，那里是导出工具随机生成的资源名。脚本整理之后，第 5 步（解码器校准和 GPTQ）只用少量
+录音跑通过；`data/fetch.sh`、`data/fleurs.py`、`scripts/setup.sh` 和整套 `scripts/build.sh` 还没有从空文件夹完整跑过。另外，发布版在第 4 步用的是
+Core ML 版的 8 位编码器，所以完整重做一遍，解码器权重会非常接近，但不会逐位相同。
+
+## 四个关键点
+
+- **`k_proj` 要留 8 位。** 它最怕 4 位；留 8 位只多 15 MB，模拟误差减半。
+- **要支持哪些语言，就用哪些语言校准。** 早先只用中文校准的 4 位版，中文看着正常，外语却掉了 5 个点，还有 3 条陷入无限重复。
+- **GELU 要改写。** 神经引擎自带的 GELU 不准，换成 `x·σ(1.5957691·(x + 0.044715x³))` 就好了。
+- **归一化先除以 `amax(|x|) + 1e-3`。** 先除一下，平方才不会超出 fp16。如果写成 `clamp_min(1e-3)`，离线编译（`xcrun coreai-build`）
+  会悄悄漏掉神经引擎程序。
+
+## 许可证
+
+Apache License 2.0，见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
