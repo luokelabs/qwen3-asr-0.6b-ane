@@ -1,8 +1,8 @@
 #!/bin/bash
 # Rebuild the released model from mlx-community/Qwen3-ASR-0.6B-8bit. Finished steps are skipped, so it can be rerun.
 #   scripts/build.sh [out dir]     (default models/Qwen3-ASR-0.6B-CoreAI-ANE-build)
-# First: scripts/setup.sh --bench; scripts/download.sh --src; data/fetch.sh. Needs about 20 GB of disk and 1.5-2 hours on an
-# M3 Pro; the Hessians take half an hour of that.
+# First: scripts/setup.sh --bench; scripts/download.sh --src; data/fetch.sh. Allow 20 GB of disk (an estimate). The
+# steps, timed one by one on an M3 Pro, add up to about 45 minutes after the downloads; the Hessians are half of that.
 set -euo pipefail
 cd "$(dirname "$0")/.."; P=.venv/bin/python; W=${ASR_WORK:-work}; SRC=${ASR_SRC:-models/Qwen3-ASR-0.6B-8bit}; OUT=${1:-models/Qwen3-ASR-0.6B-CoreAI-ANE-build}; T=$W/int8
 mkdir -p "$W" "$OUT" "$T" logs; export PYTHONUNBUFFERED=1

@@ -47,9 +47,10 @@ scripts/build.sh                                          # models/Qwen3-ASR-0.6
 **How far this was checked.** With the original intermediate files these scripts reproduce the released weights: all 113 encoder
 matrices are bit-identical when quantized again from the recordings, the embeddings are identical, and the decoder packages
 (chunks 0 and 3 and the head were re-exported) differ only in the last few kilobytes, where the exporter writes random resource names.
-The decoder's calibration and GPTQ (step 5) ran only on a small sample after the scripts were cleaned up, and `data/fetch.sh`,
-`data/fleurs.py`, `scripts/setup.sh` and the whole of `scripts/build.sh` have not been run from an empty folder. In step 4 the release
-used a Core ML build of the 8-bit encoder, so a full rebuild will give very close, not identical, decoder weights.
+Steps 4-6 were also run in full, starting from the prepared recordings. The release used a Core ML build of the 8-bit encoder in step 4, so
+the decoder weights come out close, not identical (88% of the 4-bit and 79% of the 6-bit values are equal), and the accuracy is the same
+within noise: 94.67 / 92.02 / 92.43% on the 300 Chinese, 525 foreign and 1,500 Chinese clips, against 94.63 / 92.19 / 92.51% for the release.
+Not run: `scripts/setup.sh`, `data/fetch.sh` and `data/fleurs.py`, and `scripts/build.sh` as one piece from an empty folder.
 
 ## Four things that mattered
 
