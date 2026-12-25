@@ -16,6 +16,23 @@ The scripts that turn **Qwen3-ASR-0.6B** into a 643 MB Core AI model whose audio
 
 iPhone 17 Pro Max: 609 MiB peak app memory, no GPU use, about 60 s for the first load and 0.06 s afterwards.
 
+## ANE against GPU
+
+| Median | iPhone 17 Pro Max: **ANE** | GPU 8-bit | GPU mixed | Mac mini M6: **ANE** | GPU 8-bit | GPU mixed |
+|---|---:|---:|---:|---:|---:|---:|
+| Live transcription, end of speech to final text | **59 ms** | 115 ms | 141 ms | **38 ms** | 52 ms | 53 ms |
+| Live transcription, energy per clip (6.3 s) | **4.7 J** | 8.1 J | 6.9 J | **6.9 J** | 11.3 J | 10.8 J |
+| Whole clip at once, 300 clips | 213 ms | 234 ms | **202 ms** | 136 ms | 94 ms | **75 ms** |
+| Whole clip at once, energy per clip (6.3 s) | 2.0 J | 2.1 J | **1.9 J** | 3.2 J | 3.0 J | **2.8 J** |
+| Peak memory | **0.6 GB** | 1.3 GB | 1.0 GB | **0.7 GB** | 1.5 GB | 1.2 GB |
+
+- **Live transcription** (the clip is transcribed again about once a second, with the previous text as a draft): the ANE is faster and uses 32–42% less energy.
+- **Whole clips**: the GPU is clearly faster on the M6; on the iPhone the three are close. Writing one token at a time is the ANE model's weak spot, because every token costs a full 64-row call.
+- GPU = MLX Swift. "8-bit" is `mlx-community/Qwen3-ASR-0.6B-8bit`: 94.93% on the 300 Chinese clips against 94.63% here, a difference within noise. "Mixed" has this model's bit widths without GPTQ. We made it only for this comparison, it is not published, and it scored 88.08%, mostly because one clip got stuck repeating (94.67% without that clip, against 94.98% for the ANE).
+- Energy is whole-device power minus idle. On the iPhone it comes from the battery gauge: absolute values may be off by 10–20%, and the phone was warm. The ANE runs used a Swift benchmark app; the speed of `transcribe.py` was not measured.
+
+Per-step times and energy: [docs/results.md](docs/results.md#ane-against-gpu).
+
 ## Try it
 
 Apple silicon Mac with macOS 27, Xcode 27 command line tools, Python 3.13.
